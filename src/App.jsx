@@ -48,8 +48,14 @@ const Sparkle = ({ style }) => (
     </motion.div>
 );
 
-const Page = ({ index, total, image, isFlipped, onFlip }) => {
-    const isLast = index === total;
+const Page = ({ index, total, image, isFlipped, onFlip, currentPage }) => {
+    // Determine strict z-index for Android stability
+    // Flipped pages should be behind current page, but in reverse order
+    // Non-flipped pages should be on top, with lower indices on top
+    let zIndex = total - index;
+    if (isFlipped) {
+        zIndex = index;
+    }
 
     // Random entry animation for each image page
     const animations = [
@@ -64,8 +70,12 @@ const Page = ({ index, total, image, isFlipped, onFlip }) => {
     return (
         <div
             className={`page ${isFlipped ? 'flipped' : ''}`}
-            style={{ zIndex: total - index }}
-            onClick={() => !isFlipped && onFlip(index)}
+            style={{
+                zIndex: zIndex,
+                // Ensure hidden pages don't block clicks
+                pointerEvents: (index === currentPage || index === currentPage - 1) ? 'auto' : 'none'
+            }}
+            onClick={() => !isFlipped && index === currentPage && onFlip(index)}
         >
             <div className="page-content">
                 {image ? (
@@ -76,7 +86,7 @@ const Page = ({ index, total, image, isFlipped, onFlip }) => {
                         style={{ width: '100%', height: '100%', display: 'flex', justifyContent: 'center', alignItems: 'center' }}
                     >
                         <div className="image-wrapper">
-                            <img src={image} alt={`Page ${index}`} className="page-image" />
+                            <img src={image} alt={`Page ${index}`} className="page-image" loading="lazy" />
                         </div>
                         <Sparkle style={{ top: '10%', left: '10%' }} />
                         <Sparkle style={{ top: '20%', right: '15%' }} />
@@ -120,16 +130,15 @@ export default function App() {
 
     const handleNext = () => {
         if (currentPage < TOTAL_PAGES) {
-            setFlippedPages([...flippedPages, currentPage]);
-            setCurrentPage(currentPage + 1);
+            setFlippedPages(prev => [...prev, currentPage]);
+            setCurrentPage(prev => prev + 1);
         }
     };
 
     const handleBack = () => {
         if (currentPage > 1) {
-            const newFlipped = flippedPages.filter(p => p !== currentPage - 1);
-            setFlippedPages(newFlipped);
-            setCurrentPage(currentPage - 1);
+            setFlippedPages(prev => prev.filter(p => p !== currentPage - 1));
+            setCurrentPage(prev => prev - 1);
         }
     };
 
@@ -170,21 +179,21 @@ export default function App() {
         }, 500);
     };
 
-    const handleTouchStart = useRef(null);
-    const handleTouchEnd = useRef(null);
+    const handleTouchStartPos = useRef(null);
+    const handleTouchEndPos = useRef(null);
 
     const onTouchStart = (e) => {
-        handleTouchEnd.current = null;
-        handleTouchStart.current = e.targetTouches[0].clientX;
+        handleTouchEndPos.current = null;
+        handleTouchStartPos.current = e.targetTouches[0].clientX;
     };
 
     const onTouchMove = (e) => {
-        handleTouchEnd.current = e.targetTouches[0].clientX;
+        handleTouchEndPos.current = e.targetTouches[0].clientX;
     };
 
     const onTouchEnd = () => {
-        if (!handleTouchStart.current || !handleTouchEnd.current) return;
-        const distance = handleTouchStart.current - handleTouchEnd.current;
+        if (!handleTouchStartPos.current || !handleTouchEndPos.current) return;
+        const distance = handleTouchStartPos.current - handleTouchEndPos.current;
         const isLeftSwipe = distance > 50;
         const isRightSwipe = distance < -50;
 
@@ -218,11 +227,11 @@ export default function App() {
                             image={image}
                             isFlipped={isFlipped}
                             onFlip={handleNext}
+                            currentPage={currentPage}
                         />
                     );
                 })}
 
-                {/* Final Interactive Content is on the very last page, but we show buttons only if we are on page 13 */}
                 {currentPage === TOTAL_PAGES && !isAccepted && (
                     <motion.div
                         className="buttons-row"
